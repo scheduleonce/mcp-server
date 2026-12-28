@@ -8,10 +8,10 @@ WORKDIR /app
 RUN pip install --no-cache-dir uv
 
 # Copy only dependency files first (for better layer caching)
-COPY pyproject.toml README.md ./
+COPY pyproject.toml uv.lock README.md ./
 
-# Install dependencies using uv (this layer will be cached if dependencies don't change)
-RUN uv pip install --system --no-cache .
+# Install the exact locked dependencies using uv (this layer will be cached if dependencies don't change)
+RUN uv sync --frozen --no-dev --no-cache
 
 # Copy the rest of the application code
 COPY main.py models.py tools.py ./
@@ -22,5 +22,5 @@ EXPOSE 8000
 # Set environment variables
 ENV PYTHONUNBUFFERED=1
 
-# Run the application
-CMD ["uv","run", "python", "main.py", "--host", "0.0.0.0", "--port", "8000"]
+# Run with the environment built above; nothing is downloaded at startup
+CMD ["/app/.venv/bin/python", "main.py"]

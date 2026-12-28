@@ -1,8 +1,12 @@
+import asyncio
 import pytest
 import os
 import json
 from unittest.mock import Mock, patch, MagicMock
 import httpx
+from fastmcp import Client
+from fastmcp.exceptions import ToolError
+from main import mcp
 from tools import get_booking_time_slots, schedule_meeting, get_api_key_from_context
 
 
@@ -392,6 +396,61 @@ class TestScheduleMeeting:
             
             assert result["success"] is True  # Still success status code
             assert "Response is not valid JSON" in result["error"]
+
+
+class TestSecurityControls:
+    """Regression tests for security fixes"""
+
+    @pytest.fixture
+    def mock_env(self):
+        with patch.dict(os.environ, {"ONCEHUB_API_URL": "https://api.oncehub.com"}):
+            yield
+
+    @pytest.fixture
+    def mock_api_key(self):
+        with patch('tools.get_api_key_from_context', return_value="test-api-key"):
+            yield
+
+    @pytest.mark.parametrize("tool_name", ["get_booking_time_slots", "schedule_meeting"])
+    @pytest.mark.parametrize(
+        "calendar_id",
+        ["../../v2/bookings#", "..", "a/b", "a\\b", "x?y=1", "x#y", "%2e%2e", "BKC-1\n", ""],
+    )
+    def test_unsafe_calendar_id_never_reaches_api(self, mock_env, mock_api_key, tool_name, calendar_id):
+        """Validation runs in the MCP layer, so call the tools through an MCP client"""
+        arguments = {"calendar_id": calendar_id}
+        if tool_name == "schedule_meeting":
+            arguments.update(
+                start_time="2026-02-10T10:00:00Z",
+                guest_time_zone="America/New_York",
+                guest_name="John Doe",
+                guest_email="john@example.com",
+            )
+
+        async def call():
+            async with Client(mcp) as client:
+                return await client.call_tool(tool_name, arguments)
+
+        with patch('tools.httpx.Client') as mock_client:
+            with pytest.raises(ToolError, match="calendar_id"):
+                asyncio.run(call())
+            mock_client.assert_not_called()
+
+    def test_valid_calendar_id_reaches_api(self, mock_env, mock_api_key):
+        mock_response = Mock(status_code=200)
+        mock_response.json.return_value = []
+
+        async def call():
+            async with Client(mcp) as client:
+                return await client.call_tool("get_booking_time_slots", {"calendar_id": "BKC-TEST123"})
+
+        with patch('tools.httpx.Client') as mock_client:
+            mock_get = mock_client.return_value.__enter__.return_value.get
+            mock_get.return_value = mock_response
+            asyncio.run(call())
+
+        assert mock_get.call_args.kwargs["url"].endswith("/v2/booking-calendars/BKC-TEST123/time-slots")
+
 
 
 if __name__ == "__main__":
