@@ -23,7 +23,7 @@ def get_api_key_from_context() -> str:
 
 
 def get_booking_time_slots(
-    calendar_id: Annotated[str, Field(..., description="The unique ID of the OnceHub booking calendar (e.g., 'BKC-XXXXXXXXXX')")],
+    calendar_id: Annotated[str, Field(..., pattern=r"^[A-Za-z0-9_-]+$", description="The unique ID of the OnceHub booking calendar (e.g., 'BKC-XXXXXXXXXX')")],
     start_time: Annotated[Optional[str], Field(default=None, description="The start time for filtering available slots, in ISO 8601 format (e.g., 'YYYY-MM-DDTHH:MM:SSZ')")] = None,
     end_time: Annotated[Optional[str], Field(default=None, description="The end time for filtering available slots, in ISO 8601 format (e.g., 'YYYY-MM-DDTHH:MM:SSZ')")] = None,
     timeout: Annotated[int, Field(default=30, description="Maximum seconds to wait for the API response")] = 30
@@ -149,7 +149,7 @@ def get_booking_time_slots(
 
 
 def schedule_meeting(
-    calendar_id: Annotated[str, Field(..., description="The unique ID of the OnceHub booking calendar (e.g., 'BKC-XXXXXXXXXX')")],
+    calendar_id: Annotated[str, Field(..., pattern=r"^[A-Za-z0-9_-]+$", description="The unique ID of the OnceHub booking calendar (e.g., 'BKC-XXXXXXXXXX')")],
     start_time: Annotated[str, Field(..., description="The exact start time of the slot in ISO 8601 format (YYYY-MM-DDTHH:MM:SSZ)")],
     guest_time_zone: Annotated[str, Field(..., description="The guest's time zone in IANA format (e.g., 'America/New_York', 'Europe/London')")],
     guest_name: Annotated[str, Field(..., description="Full name of the guest")],
