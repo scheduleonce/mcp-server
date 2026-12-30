@@ -196,8 +196,9 @@ def schedule_meeting(
 
         # Add all custom fields directly to booking_form as key-value pairs
         if custom_fields and isinstance(custom_fields, dict):
-            logger.info(f"Adding custom fields: {json.dumps(custom_fields, indent=2)}")
-            booking_form_data.update(custom_fields)
+            logger.info(f"Adding custom fields: {list(custom_fields)}")
+            # Never let custom fields replace guest details that were passed explicitly
+            booking_form_data.update({k: v for k, v in custom_fields.items() if booking_form_data.get(k) is None})
         
         # Prepare the booking payload
         booking_data = {
