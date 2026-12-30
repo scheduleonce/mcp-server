@@ -451,6 +451,59 @@ class TestSecurityControls:
 
         assert mock_get.call_args.kwargs["url"].endswith("/v2/booking-calendars/BKC-TEST123/time-slots")
 
+    def test_custom_field_values_are_not_logged(self, mock_env, mock_api_key, caplog):
+        mock_response = Mock(status_code=200)
+        mock_response.json.return_value = {"id": "BKG-123456"}
+
+        with patch('httpx.Client') as mock_client, caplog.at_level("INFO"):
+            mock_post = mock_client.return_value.__enter__.return_value.post
+            mock_post.return_value = mock_response
+            schedule_meeting(
+                calendar_id="BKC-TEST123",
+                start_time="2026-02-10T10:00:00Z",
+                guest_time_zone="America/New_York",
+                guest_name="John Doe",
+                guest_email="john@example.com",
+                custom_fields={"private_note": "do-not-log-this-value"},
+            )
+
+        assert "private_note" in caplog.text
+        assert "do-not-log-this-value" not in caplog.text
+        assert mock_post.call_args.kwargs["json"]["booking_form"]["private_note"] == "do-not-log-this-value"
+
+    @pytest.mark.parametrize(
+        "guest_phone, expected_phone",
+        [("+15551234567", "+15551234567"), (None, "+15550000000")],
+    )
+    def test_custom_fields_cannot_override_guest_details(self, mock_env, mock_api_key, guest_phone, expected_phone):
+        """Custom fields may supply a missing phone, but never replace a provided detail"""
+        mock_response = Mock(status_code=200)
+        mock_response.json.return_value = {"id": "BKG-123456"}
+
+        with patch('httpx.Client') as mock_client:
+            mock_post = mock_client.return_value.__enter__.return_value.post
+            mock_post.return_value = mock_response
+            schedule_meeting(
+                calendar_id="BKC-TEST123",
+                start_time="2026-02-10T10:00:00Z",
+                guest_time_zone="America/New_York",
+                guest_name="John Doe",
+                guest_email="john@example.com",
+                guest_phone=guest_phone,
+                custom_fields={
+                    "name": "Someone Else",
+                    "email": "attacker@example.com",
+                    "phone": "+15550000000",
+                    "company": "Acme",
+                },
+            )
+
+        assert mock_post.call_args.kwargs["json"]["booking_form"] == {
+            "name": "John Doe",
+            "email": "john@example.com",
+            "phone": expected_phone,
+            "company": "Acme",
+        }
 
 
 if __name__ == "__main__":
